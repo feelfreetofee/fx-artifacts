@@ -1,5 +1,3 @@
-import * as Builds from '../../../database/fxserver/builds'
-
 export const endpoint = 'https://runtime.fivem.net'
 
 /** @typedef {{path: string, filenames: string[]}} fxserver_platform */
@@ -48,36 +46,7 @@ export function* parseBuilds(html) {
     for (const [, hash, version, date] of iterator)
         yield {
             version,
-            date: new Date(date).getTime() / 1e3,
-            hash
+            hash,
+            date: new Date(date).getTime() / 1e3
         }
 }
-
-/**
- * @param {string} platform
- */
-export async function updateBuilds(platformName) {
-    const platform = platforms[platformName]
-
-    if (!platform?.path) return
-
-    const response = await fetch(getBuildsURL(platform))
-
-    if (!response?.ok)
-        throw new Error(`${response.status} - ${response.statusText}`)
-
-    const html = await response.text()
-
-    for (const {version, date, hash} of parseBuilds(html))
-        if (!Builds.add(platformName, version, date, hash))
-            break
-}
-
-async function updateAllBuilds() {
-    for (const platform in platforms)
-        await updateBuilds(platform)
-}
-
-updateAllBuilds()
-
-setInterval(updateAllBuilds, .5 * 36e5) // hours

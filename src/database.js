@@ -1,16 +1,18 @@
-import {database} from '..'
+import {Database} from 'bun:sqlite'
+
+export const database = new Database('database.sqlite')
 
 database.run(`create table if not exists fxserver_builds (
     platform text not null,
     version integer not null,
-    date integer not null,
     hash text not null,
-    unique(platform, version)
+    date integer not null,
+    unique(platform, version, hash)
 )`)
 
 const add_build = database.query(`
     insert or ignore
-    into fxserver_builds (platform, version, date, hash)
+    into fxserver_builds (platform, version, hash, date)
     values (?, ?, ?, ?)
 `)
 
@@ -20,20 +22,13 @@ const remove_build = database.query(`
 `)
 
 const get_build = database.query(`
-    select date, hash
+    select hash, date
     from fxserver_builds
     where platform = ? and version = ?
 `)
 
-const get_latest_build = database.query(`
-    select version, date, hash
-    from fxserver_builds
-    where platform = ?
-    order by version desc
-`)
-
-const get_latest_builds = database.query(`
-    select version, date, hash
+const get_builds = database.query(`
+    select version, hash, date
     from fxserver_builds
     where platform = ?
     order by version desc
@@ -41,7 +36,7 @@ const get_latest_builds = database.query(`
 `)
 
 const get_builds_after = database.query(`
-    select version, date, hash
+    select version, hash, date
     from fxserver_builds
     where platform = ? and version < ?
     order by version desc
@@ -49,24 +44,25 @@ const get_builds_after = database.query(`
 `)
 
 const get_builds_before = database.query(`
-    select version, date, hash
+    select version, hash, date
     from fxserver_builds
     where platform = ? and version > ?
     order by version desc
     limit ?
 `)
 
-/** @typedef {{date: number, hash: string}} fxserver_build */
+/** @typedef {{hash: string, date: number}} fxserver_build_hash */
+/** @typedef {{version: number} & fxserver_build_hash} fxserver_build */
 
 /**
  * @param {string} platform
  * @param {number} version
- * @param {number} date
  * @param {string} hash
+ * @param {number} date
  */
-export function add(platform, version, date, hash) {
+export function add(platform, version, hash, date) {
     const {changes, lastInsertRowid} =
-        add_build.run(platform, version, date, hash)
+        add_build.run(platform, version, hash, date)
     if (changes !== 0)
         return lastInsertRowid
 }
@@ -82,7 +78,7 @@ export function remove(platform, version) {
 /**
  * @param {string} platform
  * @param {number} version
- * @returns {fxserver_build?}
+ * @returns {fxserver_build_hash?}
  */
 export function get(platform, version) {
     return get_build.get(platform, version)
@@ -90,28 +86,28 @@ export function get(platform, version) {
 
 /**
  * @param {string} platform
- * @param {number} limit
- * @returns {(fxserver_build & {version: number})[]}
+ * @returns {fxserver_build?}
  */
-export function all(platform, limit) {
-    return get_latest_builds.all(platform, limit)
+export function latest(platform) {
+    return get_builds.get(platform, 1)
 }
 
 /**
  * @param {string} platform
- * @returns {(fxserver_build & {version: number})?}
+ * @param {number} limit
+ * @returns {fxserver_build[]}
  */
-export function getLatest(platform) {
-    return get_latest_build.get(platform)
+export function all(platform, limit) {
+    return get_builds.all(platform, limit)
 }
 
 /**
  * @param {string} platform
  * @param {number?} version
  * @param {number} limit
- * @returns {(fxserver_build & {version: number})[]}
+ * @returns {fxserver_build[]}
  */
-export function getAfter(platform, version, limit) {
+export function after(platform, version, limit) {
     return get_builds_after.all(platform, version, limit)
 }
 
@@ -119,8 +115,8 @@ export function getAfter(platform, version, limit) {
  * @param {string} platform
  * @param {number?} version
  * @param {number} limit
- * @returns {(fxserver_build & {version: number})[]}
+ * @returns {fxserver_build[]}
  */
-export function getBefore(platform, version, limit) {
+export function before(platform, version, limit) {
     return get_builds_before.all(platform, version, limit)
 }
